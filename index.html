@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ANYTIME Admin Panel</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #013220, #046d3a);
+    color: white;
+    margin: 0;
+    padding: 0;
+  }
+  header { background: rgba(0,0,0,0.3); text-align: center; padding: 15px; font-size: 20px; font-weight: bold; letter-spacing: 1px;}
+  main { padding: 15px; }
+  section { background: rgba(255,255,255,0.1); padding: 15px; border-radius: 10px; margin-bottom: 20px;}
+  h2 { border-bottom: 1px solid rgba(255,255,255,0.2); padding-bottom: 5px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { border: 1px solid rgba(255,255,255,0.3); padding: 8px; text-align: left; }
+  th { background: rgba(0,0,0,0.3); }
+  tr:nth-child(even) { background: rgba(255,255,255,0.05); }
+  button { padding: 6px 12px; background: #00cc66; border: none; border-radius: 5px; color: white; cursor: pointer; margin-top: 2px; }
+  button.reject { background: #cc3300; }
+  button:hover { opacity: 0.8; }
+  input { width: 70px; padding: 3px; border-radius: 4px; border: none; margin-right: 5px; }
+  .no-data { text-align: center; font-style: italic; color: #ccc; }
+  #loginForm { max-width: 400px; margin: 50px auto; background: rgba(0,0,0,0.3); padding: 20px; border-radius: 10px; }
+  #loginForm input { width: 100%; padding: 10px; margin: 8px 0; border-radius: 5px; border: none; }
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<div id="loginPage">
+  <form id="loginForm" onsubmit="return loginAdmin()">
+    <h2>Admin Login</h2>
+    <input type="text" id="adminUser" placeholder="Username" required>
+    <input type="password" id="adminPass" placeholder="Password" required>
+    <button type="submit">Login</button>
+  </form>
+</div>
+
+<!-- Admin Panel -->
+<div id="adminPage" style="display:none;">
+  <header>ANYTIME ADMIN PANEL</header>
+  <main>
+    <section>
+      <h2>Registered Users</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Phone</th>
+            <th>Balance (UGX)</th>
+            <th>Referred By</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="usersBody"><tr><td colspan="5" class="no-data">No registered users yet</td></tr></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Pending Withdrawals</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Amount (UGX)</th>
+            <th>Phone</th>
+            <th>Account Name</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="withdrawBody"><tr><td colspan="5" class="no-data">No pending withdrawals</td></tr></tbody>
+      </table>
+    </section>
+
+    <div style="text-align:center;"><button onclick="logout()">Logout</button></div>
+  </main>
+</div>
+
+<!-- Firebase CDN -->
+<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js"></script>
+
+<script>
+  // Your Firebase config
+  const firebaseConfig = {
+      apiKey: "AIzaSyCJlG37CtFNoGhaGAofAuXKt_wziJh-WMQ",
+  authDomain: "investment-app-1b4b8.firebaseapp.com",
+  projectId: "investment-app-1b4b8",
+  storageBucket: "investment-app-1b4b8.firebasestorage.app",
+  messagingSenderId: "907971436297",
+  appId: "1:907971436297:web:bc8251e0912ec9131efdd8",
+  measurementId: "G-L04XDFWZPT"
+
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  const loginPage = document.getElementById('loginPage');
+  const adminPage = document.getElementById('adminPage');
+  const usersBody = document.getElementById('usersBody');
+  const withdrawBody = document.getElementById('withdrawBody');
+
+  // Hardcoded admin login
+  function loginAdmin() {
+    const username = document.getElementById('adminUser').value.trim();
+    const password = document.getElementById('adminPass').value.trim();
+    if(username === "sharon" && password === "Amaan"){
+      loginPage.style.display = "none";
+      adminPage.style.display = "block";
+      fetchUsers();
+      fetchWithdrawals();
+    } else {
+      alert("Incorrect username or password");
+    }
+    return false;
+  }
+
+  // Fetch users from Firebase
+  function fetchUsers(){
+    db.ref('users').once('value', snapshot => {
+      const data = snapshot.val();
+      usersBody.innerHTML = '';
+      if(!data){
+        usersBody.innerHTML = '<tr><td colspan="5" class="no-data">No registered users yet</td></tr>';
+        return;
+      }
+      Object.values(data).forEach((u, index)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${u.name}</td>
+          <td>${u.phone}</td>
+          <td id="bal-${index}">${u.balance || 0}</td>
+          <td>${u.referrer || 'None'}</td>
+          <td>
+            <input type="number" id="amt-${index}" placeholder="UGX">
+            <button onclick="updateBalance('${u.phone}','credit','${index}')">Credit</button>
+            <button onclick="updateBalance('${u.phone}','deduct','${index}')">Deduct</button>
+          </td>
+        `;
+        usersBody.appendChild(tr);
+      });
+    });
+  }
+
+  function fetchWithdrawals(){
+    db.ref('withdrawals').once('value', snapshot => {
+      const data = snapshot.val();
+      withdrawBody.innerHTML = '';
+      if(!data){
+        withdrawBody.innerHTML = '<tr><td colspan="5" class="no-data">No pending withdrawals</td></tr>';
+        return;
+      }
+      Object.values(data).forEach((w,index)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${w.user}</td>
+          <td>${w.amount}</td>
+          <td>${w.phone}</td>
+          <td>${w.name}</td>
+          <td>
+            <button onclick="approveWithdrawal('${w.phone}',${w.amount},${index})">Approve</button>
+            <button class="reject" onclick="rejectWithdrawal(${index})">Reject</button>
+          </td>
+        `;
+        withdrawBody.appendChild(tr);
+      });
+    });
+  }
+
+  function updateBalance(phone,type,index){
+    const amt = parseInt(document.getElementById(`amt-${index}`).value);
+    if(isNaN(amt) || amt <=0) return alert("Enter valid amount");
+    const ref = db.ref('users/' + phone);
+    ref.once('value', snap=>{
+      let user = snap.val();
+      if(type==='credit'){
+        user.balance += amt;
+      } else {
+        if(user.balance < amt) return alert("Insufficient balance to deduct");
+        user.balance -= amt;
+      }
+      ref.set(user).then(()=>{
+        document.getElementById(`bal-${index}`).textContent = user.balance;
+        document.getElementById(`amt-${index}`).value='';
+        alert("Balance updated!");
+      });
+    });
+  }
+
+  function approveWithdrawal(phone, amount, index){
+    const userRef = db.ref('users/' + phone);
+    userRef.once('value', snap=>{
+      let user = snap.val();
+      if(user.balance < amount) return alert("Insufficient balance for withdrawal!");
+      user.balance -= amount;
+      userRef.set(user).then(()=>{
+        // Remove withdrawal from Firebase
+        db.ref('withdrawals').once('value', snap2=>{
+          let data = snap2.val();
+          let keys = Object.keys(data);
+          db.ref('withdrawals/' + keys[index]).remove().then(()=>{
+            alert("Withdrawal approved!");
+            fetchUsers();
+            fetchWithdrawals();
+          });
+        });
+      });
+    });
+  }
+
+  function rejectWithdrawal(index){
+    db.ref('withdrawals').once('value', snap=>{
+      let data = snap.val();
+      let keys = Object.keys(data);
+      db.ref('withdrawals/' + keys[index]).remove().then(()=>{
+        alert("Withdrawal rejected!");
+        fetchWithdrawals();
+      });
+    });
+  }
+
+  function logout(){
+    adminPage.style.display = "none";
+    loginPage.style.display = "block";
+  }
+
+</script>
+</body>
+</html>
